@@ -3,12 +3,15 @@ import ReactMarkdown from 'react-markdown'
 import {
   AlertCircle,
   BookOpen,
+  Bot,
   CheckCircle2,
+  Database,
   FileText,
   Loader2,
   MessageSquarePlus,
   RefreshCw,
   Send,
+  Settings,
   Trash2,
   Upload,
   X,
@@ -42,6 +45,7 @@ export default function App() {
   const [messages, setMessages] = useState([])
   const [question, setQuestion] = useState('')
   const [asking, setAsking] = useState(false)
+  const [showSettings, setShowSettings] = useState(false)
 
   const [toasts, setToasts] = useState([])
 
@@ -442,12 +446,106 @@ export default function App() {
               Grounded answers via FastAPI RAG + FAISS + Gemini
             </p>
           </div>
-          <button type="button" className="ghost-btn" onClick={handleNewChat}>
-            <MessageSquarePlus size={15} />
-            New Chat
-          </button>
+          <div className="header-actions">
+            <button
+              type="button"
+              className="ghost-btn"
+              onClick={() => {
+                setShowSettings(false)
+                handleNewChat()
+              }}
+            >
+              <MessageSquarePlus size={15} />
+              New Chat
+            </button>
+            <button
+              type="button"
+              className={`ghost-btn ${showSettings ? 'active' : ''}`}
+              onClick={() => setShowSettings((prev) => !prev)}
+            >
+              <Settings size={15} />
+              Settings
+            </button>
+          </div>
         </header>
 
+        {showSettings ? (
+          <section className="settings-view">
+            <div className="settings-container">
+              <h2 className="settings-title">Settings</h2>
+              <p className="settings-subtitle">
+                System configuration and health status.
+              </p>
+
+              <div className="settings-card">
+                <div className="settings-card-header">
+                  <div className="settings-card-title">
+                    <span className="settings-card-icon">
+                      <Database size={17} />
+                    </span>
+                    <span>Connectors</span>
+                  </div>
+                </div>
+                <div className="settings-row">
+                  <span className="settings-label">Vector Store</span>
+                  <span className="settings-badge">
+                    {health?.vector_store || 'faiss'}
+                  </span>
+                </div>
+                <div className="settings-row">
+                  <span className="settings-label">LLM Provider</span>
+                  <span className="settings-badge">
+                    {health?.llm_provider || 'google_genai'}
+                  </span>
+                </div>
+                <div className="settings-row">
+                  <span className="settings-label">Authentication</span>
+                  <span className="settings-badge">Disabled</span>
+                </div>
+              </div>
+
+              <div className="settings-card">
+                <div className="settings-card-header">
+                  <div className="settings-card-title">
+                    <span className="settings-card-icon">
+                      <Bot size={17} />
+                    </span>
+                    <span>System Health</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="ghost-btn"
+                    onClick={refreshHealth}
+                  >
+                    <RefreshCw size={14} />
+                    Refresh
+                  </button>
+                </div>
+                <div className="settings-row">
+                  <span className="settings-label">Vector Store</span>
+                  <span className="settings-health-status">
+                    <span
+                      className={`settings-health-dot ${health && !healthError ? '' : 'offline'}`}
+                    />
+                    {health && !healthError ? 'HEALTHY' : 'UNREACHABLE'}
+                  </span>
+                </div>
+                <div className="settings-row">
+                  <span className="settings-label">LLM</span>
+                  <span className="settings-health-status">
+                    <span
+                      className={`settings-health-dot ${health?.llm_configured && !healthError ? '' : 'offline'}`}
+                    />
+                    {health?.llm_configured && !healthError
+                      ? 'REACHABLE'
+                      : 'UNREACHABLE'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+        ) : (
+        <>
         <section className="messages">
           {messages.length === 0 && !asking ? (
             <div className="welcome">
@@ -554,6 +652,8 @@ export default function App() {
             Press Enter to send · Shift+Enter for newline · All queries route through the FastAPI backend
           </p>
         </div>
+        </>
+        )}
       </main>
     </div>
   )
