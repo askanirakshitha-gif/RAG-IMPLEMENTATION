@@ -254,24 +254,56 @@ async def upload_pdfs(
 
 @router.get("/documents", response_model=DocumentListResponse)
 async def list_documents(
-    vector_store: BaseVectorStore = Depends(get_app_vector_store),
     db: Session = Depends(get_app_db),
     current_user: str | None = Depends(get_current_user),
 ) -> DocumentListResponse:
-    if not hasattr(vector_store, "list_documents"):
-        return DocumentListResponse(total_documents=0, documents=[])
+    """List documents directly from SQLite so /api/documents never blocks on loading embeddings."""
+    from sqlalchemy import func
 
-    raw_docs = vector_store.list_documents()
+    from rag_app.db.models import ChunkRecord, DocumentVersionRecord
+    from rag_app.vectorstores import registry as vs_registry
+
+    stmt = select(DocumentRecord).order_by(DocumentRecord.updated_at.desc())
     if current_user is not None:
-        owned_ids = {
-            d.id
-            for d in db.scalars(
-                select(DocumentRecord).where(DocumentRecord.user_id == current_user)
-            ).all()
-        }
-        raw_docs = [d for d in raw_docs if d.get("document_id") in owned_ids]
+        stmt = stmt.where(DocumentRecord.user_id == current_user)
+    db_docs = list(db.scalars(stmt).all())
 
-    docs = [DocumentInfo(**item) for item in raw_docs]
+    by_id: dict[str, DocumentInfo] = {}
+    for doc in db_docs:
+        latest_ver = db.scalars(
+            select(DocumentVersionRecord)
+            .where(
+                DocumentVersionRecord.document_id == doc.id,
+                DocumentVersionRecord.version_number == doc.latest_version,
+            )
+            .limit(1)
+        ).first()
+        chunk_count = int(
+            db.scalar(
+                select(func.count(ChunkRecord.id)).where(
+                    ChunkRecord.document_id == doc.id,
+                    ChunkRecord.version_number == doc.latest_version,
+                )
+            )
+            or 0
+        )
+        by_id[doc.id] = DocumentInfo(
+            document_id=doc.id,
+            source=doc.source,
+            total_pages=latest_ver.total_pages if latest_ver else None,
+            chunk_count=chunk_count,
+        )
+
+    # If a vector store is already loaded in memory, include any legacy docs not yet in SQLite
+    # (never trigger lazy HuggingFace model download during listing).
+    store = vs_registry._vector_store_instance
+    if current_user is None and store is not None and hasattr(store, "list_documents"):
+        for item in store.list_documents():
+            did = str(item.get("document_id") or "")
+            if did and did not in by_id:
+                by_id[did] = DocumentInfo(**item)
+
+    docs = list(by_id.values())
     return DocumentListResponse(total_documents=len(docs), documents=docs)
 
 
