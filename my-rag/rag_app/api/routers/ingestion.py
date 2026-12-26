@@ -1,10 +1,13 @@
 import json
+import logging
 import os
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+logger = logging.getLogger(__name__)
 
 from rag_app.api.deps import (
     faiss_write_lock,
@@ -224,15 +227,16 @@ async def upload_pdfs(
                     error=exc.message,
                 )
             )
-        except Exception:
+        except Exception as exc:
             db.rollback()
+            logger.exception("PDF upload/indexing failed for '%s'", safe_name)
             failed += 1
             results.append(
                 UploadedFileResult(
                     success=False,
                     filename=safe_name,
                     extraction_status="processing_error",
-                    error="Failed to process and index the uploaded PDF file.",
+                    error=f"Failed to process and index PDF ({type(exc).__name__}).",
                 )
             )
         finally:
@@ -445,7 +449,11 @@ async def delete_document(
         )
 
     with faiss_write_lock:
-        deleted_chunks = vector_store.delete_document(cleaned_id)
+        try:
+            deleted_chunks = vector_store.delete_document(cleaned_id)
+        except Exception:
+            logger.exception("FAISS delete failed for '%s'", cleaned_id)
+            deleted_chunks = 0
 
     db_summary = delete_document_records(db, cleaned_id)
     pdfs_removed = delete_document_pdfs(

@@ -74,15 +74,17 @@ class FAISSVectorStore(BaseVectorStore):
             api_key=config.get("api_key"),
         )
 
-    def add_documents(self, documents: list[Document]) -> None:
+    def add_documents(self, documents: list[Document], batch_size: int = 50) -> None:
         if not documents:
             return
 
         with self._lock:
-            if self.store is None:
-                self.store = FAISS.from_documents(documents, self.embeddings)
-            else:
-                self.store.add_documents(documents)
+            for start in range(0, len(documents), batch_size):
+                batch = documents[start : start + batch_size]
+                if self.store is None:
+                    self.store = FAISS.from_documents(batch, self.embeddings)
+                else:
+                    self.store.add_documents(batch)
 
     def add_texts(
         self,
