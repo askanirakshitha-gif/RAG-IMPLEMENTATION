@@ -5,9 +5,33 @@ from typing import Any
 
 from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
-from langchain_huggingface import HuggingFaceEmbeddings
 
 from rag_app.vectorstores.base import BaseVectorStore
+
+
+def _build_embeddings(
+    *,
+    embedding_provider: str = "huggingface",
+    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2",
+    google_embedding_model: str = "models/gemini-embedding-001",
+    api_key: str | None = None,
+):
+    provider = (embedding_provider or "huggingface").strip().lower()
+    if provider == "auto":
+        is_render = os.environ.get("RENDER", "").lower() == "true"
+        provider = "google_genai" if (is_render and api_key) else "huggingface"
+
+    if provider == "google_genai":
+        from langchain_google_genai import GoogleGenerativeAIEmbeddings
+
+        return GoogleGenerativeAIEmbeddings(
+            model=google_embedding_model,
+            google_api_key=api_key,
+        )
+
+    from langchain_huggingface import HuggingFaceEmbeddings
+
+    return HuggingFaceEmbeddings(model_name=embedding_model)
 
 
 class FAISSVectorStore(BaseVectorStore):
@@ -16,12 +40,23 @@ class FAISSVectorStore(BaseVectorStore):
         embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2",
         index_dir: str = "faiss_index",
         top_k: int = 5,
+        *,
+        embedding_provider: str = "huggingface",
+        google_embedding_model: str = "models/gemini-embedding-001",
+        api_key: str | None = None,
     ) -> None:
         self.embedding_model = embedding_model
+        self.embedding_provider = embedding_provider
+        self.google_embedding_model = google_embedding_model
         self.index_dir = index_dir
         self.top_k = top_k
         self._lock = threading.RLock()
-        self.embeddings = HuggingFaceEmbeddings(model_name=self.embedding_model)
+        self.embeddings = _build_embeddings(
+            embedding_provider=embedding_provider,
+            embedding_model=embedding_model,
+            google_embedding_model=google_embedding_model,
+            api_key=api_key,
+        )
         self.store: FAISS | None = None
 
     @classmethod
@@ -32,6 +67,11 @@ class FAISSVectorStore(BaseVectorStore):
             ),
             index_dir=config.get("index_dir", "faiss_index"),
             top_k=config.get("top_k", 5),
+            embedding_provider=config.get("embedding_provider", "huggingface"),
+            google_embedding_model=config.get(
+                "google_embedding_model", "models/gemini-embedding-001"
+            ),
+            api_key=config.get("api_key"),
         )
 
     def add_documents(self, documents: list[Document]) -> None:

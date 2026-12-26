@@ -209,6 +209,16 @@ class NLIVerifier:
         return resolved
 
     def _ensure_loaded(self) -> None:
+        import os
+
+        if (
+            os.environ.get("RENDER", "").lower() == "true"
+            and os.environ.get("NLI_ON_RENDER", "").lower() != "true"
+        ):
+            raise RuntimeError(
+                "Local PyTorch NLI model disabled on low-memory Render instance."
+            )
+
         with self._lock:
             if self._model is not None and self._tokenizer is not None:
                 return

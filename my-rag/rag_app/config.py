@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     llm_config: dict[str, Any] = Field(default_factory=dict)
 
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    embedding_provider: str = "auto"
+    google_embedding_model: str = "models/gemini-embedding-001"
 
     chunk_size: int = 1000
     chunk_overlap: int = 100

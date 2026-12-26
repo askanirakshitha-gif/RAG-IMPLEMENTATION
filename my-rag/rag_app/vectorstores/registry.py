@@ -27,6 +27,9 @@ def get_vector_store(settings: Settings | None = None) -> BaseVectorStore:
         _vector_store_instance = store_cls.from_config(
             {
                 "embedding_model": settings.embedding_model,
+                "embedding_provider": settings.embedding_provider,
+                "google_embedding_model": settings.google_embedding_model,
+                "api_key": settings.llm_config.get("api_key"),
                 "index_dir": settings.index_dir,
                 "top_k": settings.top_k,
             }
