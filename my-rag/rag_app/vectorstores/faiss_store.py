@@ -74,17 +74,36 @@ class FAISSVectorStore(BaseVectorStore):
             api_key=config.get("api_key"),
         )
 
-    def add_documents(self, documents: list[Document], batch_size: int = 50) -> None:
+    def add_documents(self, documents: list[Document], batch_size: int = 10) -> None:
         if not documents:
             return
+
+        import time
 
         with self._lock:
             for start in range(0, len(documents), batch_size):
                 batch = documents[start : start + batch_size]
-                if self.store is None:
-                    self.store = FAISS.from_documents(batch, self.embeddings)
-                else:
-                    self.store.add_documents(batch)
+                last_err: Exception | None = None
+                for attempt in range(4):
+                    try:
+                        if self.store is None:
+                            self.store = FAISS.from_documents(batch, self.embeddings)
+                        else:
+                            self.store.add_documents(batch)
+                        last_err = None
+                        break
+                    except Exception as exc:
+                        last_err = exc
+                        err_text = str(exc).lower()
+                        is_retryable = any(
+                            tok in err_text
+                            for tok in ("429", "rate", "quota", "resource_exhausted", "timeout", "503")
+                        )
+                        if not is_retryable or attempt == 3:
+                            raise
+                        time.sleep(2 ** (attempt + 1))
+                if last_err is not None:
+                    raise last_err
 
     def add_texts(
         self,

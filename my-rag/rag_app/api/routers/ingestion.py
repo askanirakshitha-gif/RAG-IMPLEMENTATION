@@ -13,6 +13,7 @@ from rag_app.api.deps import (
     faiss_write_lock,
     get_app_cache,
     get_app_db,
+    get_app_llm,
     get_app_settings,
     get_app_vector_store,
     get_current_user,
@@ -33,7 +34,13 @@ from rag_app.api.schemas import (
 )
 from rag_app.cache.base import BaseCache
 from rag_app.config import Settings
-from rag_app.core.ingestion import PDFIngestionError, ingest_and_chunk_pdf
+from rag_app.core.chunking import chunk_documents
+from rag_app.core.ingestion import (
+    PDFIngestionError,
+    extract_text_from_image,
+    ingest_and_chunk_pdf,
+    is_image_filename,
+)
 from rag_app.db.models import (
     DocumentConflictRecord,
     DocumentRecord,
@@ -93,13 +100,27 @@ async def upload_pdfs(
                     code="file_too_large",
                 )
 
-            ingestion, chunks = ingest_and_chunk_pdf(
-                content=content,
-                filename=safe_name,
-                max_file_size_mb=max_mb,
-                document_id=document_id,
-                max_tokens=settings.embedding_max_tokens,
-            )
+            if is_image_filename(safe_name):
+                llm = get_app_llm(settings)
+                ingestion = extract_text_from_image(
+                    content=content,
+                    filename=safe_name,
+                    llm=llm,
+                    max_file_size_mb=max_mb,
+                    document_id=document_id,
+                )
+                chunks = chunk_documents(
+                    ingestion.documents,
+                    max_tokens=settings.embedding_max_tokens,
+                )
+            else:
+                ingestion, chunks = ingest_and_chunk_pdf(
+                    content=content,
+                    filename=safe_name,
+                    max_file_size_mb=max_mb,
+                    document_id=document_id,
+                    max_tokens=settings.embedding_max_tokens,
+                )
 
             is_success = ingestion.status in {"success", "partial"}
             if not is_success:
@@ -160,12 +181,13 @@ async def upload_pdfs(
                     vector_store.add_documents(chunks)
                     vector_store.save()
 
-            save_pdf_version(
-                content,
-                upload_dir=settings.upload_dir,
-                document_id=doc_record.id,
-                version_number=ver_record.version_number,
-            )
+            if not is_image_filename(safe_name):
+                save_pdf_version(
+                    content,
+                    upload_dir=settings.upload_dir,
+                    document_id=doc_record.id,
+                    version_number=ver_record.version_number,
+                )
 
             db.commit()
             cache.clear()
@@ -229,14 +251,14 @@ async def upload_pdfs(
             )
         except Exception as exc:
             db.rollback()
-            logger.exception("PDF upload/indexing failed for '%s'", safe_name)
+            logger.exception("File upload/indexing failed for '%s'", safe_name)
             failed += 1
             results.append(
                 UploadedFileResult(
                     success=False,
                     filename=safe_name,
                     extraction_status="processing_error",
-                    error=f"Failed to process and index PDF ({type(exc).__name__}).",
+                    error=f"Failed to process and index file ({type(exc).__name__}): {str(exc)[:180]}",
                 )
             )
         finally:

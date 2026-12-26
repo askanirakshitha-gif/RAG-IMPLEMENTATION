@@ -269,9 +269,10 @@ export default function App() {
     const files = Array.from(fileList || [])
     if (files.length === 0) return
 
-    const nonPdf = files.find((f) => !f.name.toLowerCase().endsWith('.pdf'))
-    if (nonPdf) {
-      pushToast('error', `Only PDF files are supported: ${nonPdf.name}`)
+    const allowed = /\.(pdf|png|jpe?g|webp|bmp|tiff?)$/i
+    const unsupported = files.find((f) => !allowed.test(f.name))
+    if (unsupported) {
+      pushToast('error', `Supported files: PDF and photos (PNG, JPG, WEBP, BMP, TIFF). Got: ${unsupported.name}`)
       return
     }
 
@@ -707,7 +708,7 @@ export default function App() {
           <input
             ref={fileInputRef}
             type="file"
-            accept=".pdf,application/pdf"
+            accept=".pdf,application/pdf,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,image/*"
             multiple
             onChange={(e) => handleFilesSelected(e.target.files)}
             disabled={uploading}

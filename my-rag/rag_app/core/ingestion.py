@@ -288,6 +288,109 @@ def extract_text_from_pdf(
     )
 
 
+IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".tif")
+
+
+def is_image_filename(filename: str) -> bool:
+    return _sanitize_filename(filename).lower().endswith(IMAGE_EXTENSIONS)
+
+
+def extract_text_from_image(
+    content: bytes,
+    filename: str,
+    llm: Any,
+    max_file_size_mb: int = 20,
+    *,
+    document_id: str | None = None,
+    version_number: int = 1,
+    version_id: str | None = None,
+) -> IngestionResult:
+    """Validate an uploaded photo with Pillow and extract text/description via Gemini Vision."""
+    import base64
+
+    from langchain_core.messages import HumanMessage
+    from PIL import Image
+
+    from rag_app.core.generation import _extract_text_content
+
+    safe_name = _sanitize_filename(filename)
+    if not safe_name:
+        raise PDFIngestionError("Filename is missing.", code="missing_filename")
+    if not is_image_filename(safe_name):
+        raise PDFIngestionError(
+            "Only PDF and image files (PNG, JPG, WEBP, BMP, TIFF) are supported.",
+            code="invalid_extension",
+        )
+    if not content:
+        raise PDFIngestionError("Uploaded image file is empty.", code="empty_file")
+
+    max_bytes = max_file_size_mb * 1024 * 1024
+    if len(content) > max_bytes:
+        raise PDFIngestionError(
+            f"Image file exceeds the maximum allowed size of {max_file_size_mb} MB.",
+            code="file_too_large",
+        )
+
+    try:
+        with Image.open(io.BytesIO(content)) as img:
+            img_format = (img.format or "PNG").upper()
+            mime = f"image/{'jpeg' if img_format == 'JPG' else img_format.lower()}"
+            img.verify()
+    except Exception as exc:
+        raise PDFIngestionError(
+            "Invalid or corrupted image file.", code="invalid_image"
+        ) from exc
+
+    b64 = base64.b64encode(content).decode("ascii")
+    message = HumanMessage(
+        content=[
+            {
+                "type": "text",
+                "text": (
+                    "Transcribe all readable text in this image accurately. "
+                    "If there is little or no text, describe the image concisely and factually."
+                ),
+            },
+            {
+                "type": "image_url",
+                "image_url": {"url": f"data:{mime};base64,{b64}"},
+            },
+        ]
+    )
+    response = llm.invoke([message])
+    extracted_text = _extract_text_content(getattr(response, "content", response))
+    if not extracted_text:
+        raise PDFIngestionError(
+            "Could not extract text or description from image.",
+            code="empty_image_text",
+        )
+
+    resolved_doc_id = document_id or str(uuid.uuid4())
+    metadata: dict[str, Any] = {
+        "source": safe_name,
+        "page": 1,
+        "document_id": resolved_doc_id,
+        "total_pages": 1,
+        "version_number": version_number,
+        "is_latest": True,
+        "bboxes": [],
+        "section_heading": safe_name,
+    }
+    if version_id:
+        metadata["version_id"] = version_id
+
+    return IngestionResult(
+        document_id=resolved_doc_id,
+        filename=safe_name,
+        total_pages=1,
+        extracted_char_count=len(extracted_text),
+        empty_pages=0,
+        status="success",
+        documents=[Document(page_content=extracted_text, metadata=metadata)],
+        message="Extracted text/description from image.",
+    )
+
+
 def ingest_and_chunk_pdf(
     content: bytes,
     filename: str,
