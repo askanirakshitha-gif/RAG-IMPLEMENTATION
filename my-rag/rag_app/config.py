@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     top_k: int = 5
     max_upload_size_mb: int = 20
 
+    data_dir: str | None = None
     database_url: str = "sqlite:///./rag_app.db"
     embedding_max_tokens: int | None = None
 

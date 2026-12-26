@@ -314,6 +314,114 @@ def classify_claim_scores(
     return "not_found"
 
 
+def _verify_claims_with_llm(
+    claim_texts: list[str],
+    valid_docs: list[Document],
+    llm: Any,
+) -> list[dict[str, Any]]:
+    """Lightweight claim verifier for low-memory environments (e.g. Render 512MB).
+
+    Checks each claim against retrieved chunks in a single JSON LLM call,
+    combined with deterministic number/date/unit/negation fact checks.
+    Uses 'contradicted' ONLY when the retrieved text actually says otherwise.
+    """
+    numbered_chunks = []
+    for idx, doc in enumerate(valid_docs):
+        meta = dict(doc.metadata or {})
+        numbered_chunks.append(
+            f"[Chunk {idx} | file={meta.get('source', 'unknown')} | page={meta.get('page', '?')}]\n"
+            f"{(doc.page_content or '').strip()}"
+        )
+    numbered_claims = "\n".join(
+        f"[{i}] {c}" for i, c in enumerate(claim_texts)
+    )
+    prompt = (
+        "You are a strict factual claim verifier.\n"
+        "For EACH claim, compare it against the retrieved chunks and assign:\n"
+        '- "supported": the chunks explicitly support the claim.\n'
+        '- "contradicted": the chunks explicitly state something incompatible (different number, date, rule, or negation). Do NOT use contradicted if the claim is merely missing.\n'
+        '- "not_found": the chunks do not contain enough information to confirm or contradict the claim.\n\n'
+        "Respond with STRICT JSON only:\n"
+        '{"results": [{"claim_index": 0, "status": "supported", "chunk_index": 0, "reason": "short reason"}]}'
+    )
+    messages = [
+        SystemMessage(content=prompt),
+        HumanMessage(
+            content=(
+                "Retrieved Chunks:\n"
+                + "\n\n".join(numbered_chunks)
+                + "\n\nClaims:\n"
+                + numbered_claims
+            )
+        ),
+    ]
+    response = llm.invoke(messages)
+    raw = _extract_text_content(getattr(response, "content", response)).strip()
+    if raw.startswith("```"):
+        raw = re.sub(r"^```(?:json)?\s*", "", raw, flags=re.IGNORECASE)
+        raw = re.sub(r"\s*```$", "", raw)
+    data = json.loads(raw)
+    items_by_idx: dict[int, dict[str, Any]] = {}
+    for entry in (data.get("results") or []):
+        if isinstance(entry, dict) and isinstance(entry.get("claim_index"), int):
+            items_by_idx[entry["claim_index"]] = entry
+
+    results: list[dict[str, Any]] = []
+    for i, claim_text in enumerate(claim_texts):
+        entry = items_by_idx.get(i, {})
+        raw_status = str(entry.get("status") or "not_found").strip().lower()
+        if raw_status not in {"supported", "contradicted", "not_found"}:
+            raw_status = "unverified"
+        chunk_idx = entry.get("chunk_index")
+        if not isinstance(chunk_idx, int) or not (0 <= chunk_idx < len(valid_docs)):
+            chunk_idx = 0
+        doc = valid_docs[chunk_idx]
+        chunk_text = (doc.page_content or "").strip()
+        fc = fact_check_claim(claim_text, chunk_text)
+        # Never mark supported when deterministic number/date/unit/negation check fails.
+        if raw_status == "supported" and fc.has_contradiction:
+            raw_status = "contradicted"
+        meta = dict(doc.metadata or {})
+        reason = str(entry.get("reason") or "").strip()
+        notes = list(fc.details)
+        if reason:
+            notes.append(reason)
+        results.append(
+            {
+                "id": str(uuid.uuid4()),
+                "claim_text": claim_text,
+                "status": raw_status,
+                "score": 1.0 if raw_status in {"supported", "contradicted"} else 0.0,
+                "fact_checks": notes,
+                "evidence": [
+                    {
+                        "id": str(uuid.uuid4()),
+                        "chunk_id": meta.get("chunk_id"),
+                        "document_id": meta.get("document_id"),
+                        "source": str(meta.get("source") or "unknown"),
+                        "version_number": (
+                            int(meta["version_number"])
+                            if isinstance(meta.get("version_number"), int)
+                            else 1
+                        ),
+                        "page_number": (
+                            meta.get("page") if isinstance(meta.get("page"), int) else None
+                        ),
+                        "bboxes": (
+                            meta.get("bboxes")
+                            if isinstance(meta.get("bboxes"), list)
+                            else []
+                        ),
+                        "quote": chunk_text[:300],
+                        "score": 1.0 if raw_status in {"supported", "contradicted"} else 0.0,
+                        "section_heading": meta.get("section_heading"),
+                    }
+                ],
+            }
+        )
+    return results
+
+
 def verify_claims(
     *,
     answer_id: str | None,
@@ -356,6 +464,21 @@ def verify_claims(
     verifier = nli_verifier or get_nli_verifier(active_settings.nli_model)
     entail_thresh = active_settings.nli_entailment_threshold
     contra_thresh = active_settings.nli_contradiction_threshold
+
+    # On low-memory Render (when local PyTorch NLI is disabled), use Gemini + deterministic checks.
+    if (
+        nli_verifier is None
+        and hasattr(verifier, "_is_render_disabled")
+        and verifier._is_render_disabled()
+    ):
+        valid_docs = [doc for doc in retrieved_docs if (doc.page_content or "").strip()]
+        if valid_docs:
+            try:
+                verified_results = _verify_claims_with_llm(claim_texts, valid_docs, llm)
+                _persist_verified_claims(db, answer_id, verified_results)
+                return verified_results
+            except Exception as exc:
+                logger.warning("LLM claim verification fallback failed: %s", exc)
 
     verified_results: list[dict[str, Any]] = []
 

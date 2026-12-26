@@ -321,12 +321,19 @@ async def list_documents(
         )
 
     # If a vector store is already loaded in memory, include any legacy docs not yet in SQLite
-    # (never trigger lazy HuggingFace model download during listing).
+    # (never trigger lazy HuggingFace model download during listing, and skip 'unknown' entries).
     store = vs_registry._vector_store_instance
     if current_user is None and store is not None and hasattr(store, "list_documents"):
         for item in store.list_documents():
-            did = str(item.get("document_id") or "")
-            if did and did not in by_id:
+            did = str(item.get("document_id") or "").strip()
+            src = str(item.get("source") or "").strip()
+            if (
+                did
+                and did.lower() != "unknown"
+                and src
+                and src.lower() != "unknown"
+                and did not in by_id
+            ):
                 by_id[did] = DocumentInfo(**item)
 
     docs = list(by_id.values())

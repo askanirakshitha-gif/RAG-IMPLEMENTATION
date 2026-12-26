@@ -89,6 +89,16 @@ def create_app() -> FastAPI:
     app.include_router(ingestion_router)
     app.include_router(query_router)
 
+    # Alias without /api prefix so GET /documents/{doc_id}/pages/{page} also works.
+    from rag_app.api.routers.ingestion import get_document_page_image
+
+    app.add_api_route(
+        "/documents/{document_id}/pages/{page_number}",
+        get_document_page_image,
+        methods=["GET"],
+        tags=["ingestion"],
+    )
+
     return app
 
 
