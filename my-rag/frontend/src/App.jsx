@@ -1409,17 +1409,39 @@ export default function App() {
                         </div>
                         <div className="citation-list">
                           {msg.sources.map((src, idx) => (
-                            <span
+                            <button
                               key={`${src.chunk_id || src.source}-${idx}`}
-                              className="citation-chip"
-                              title={src.chunk_id ? `Chunk ID: ${src.chunk_id}` : undefined}
+                              type="button"
+                              className="citation-chip citation-chip-btn"
+                              title={
+                                src.page != null
+                                  ? `Click to view ${src.source} page ${src.page}`
+                                  : src.chunk_id
+                                    ? `Chunk ID: ${src.chunk_id}`
+                                    : undefined
+                              }
+                              onClick={() =>
+                                openEvidence({
+                                  claim_text: src.section_heading || `${src.source}${src.page != null ? ` (p. ${src.page})` : ''}`,
+                                  status: 'supported',
+                                  evidence: [
+                                    {
+                                      document_id: src.document_id,
+                                      source: src.source,
+                                      version_number: src.version_number || null,
+                                      page_number: src.page,
+                                      bboxes: Array.isArray(src.bboxes) ? src.bboxes : [],
+                                    },
+                                  ],
+                                })
+                              }
                             >
                               <FileText size={12} />
                               <span>{src.source}</span>
                               {src.page != null && (
                                 <span className="citation-page">p. {src.page}</span>
                               )}
-                            </span>
+                            </button>
                           ))}
                         </div>
                       </div>
