@@ -208,13 +208,16 @@ class NLIVerifier:
             )
         return resolved
 
-    def _ensure_loaded(self) -> None:
+    def _is_render_disabled(self) -> bool:
         import os
 
-        if (
+        return (
             os.environ.get("RENDER", "").lower() == "true"
             and os.environ.get("NLI_ON_RENDER", "").lower() != "true"
-        ):
+        )
+
+    def _ensure_loaded(self) -> None:
+        if self._is_render_disabled():
             raise RuntimeError(
                 "Local PyTorch NLI model disabled on low-memory Render instance."
             )
@@ -465,6 +468,47 @@ def verify_claims(
             )
         except Exception as exc:
             logger.warning("Claim verification failed for claim '%s': %s", claim_text, exc)
+            # Fail-safe: keep status='unverified' (never 'supported'), but still attach
+            # the best matching retrieved chunk so clicking the claim opens its PDF page.
+            fallback_evidence: list[dict[str, Any]] = []
+            c_tokens = {w for w in re.findall(r"[a-z0-9]+", claim_text.lower()) if len(w) >= 2}
+            best_doc = None
+            best_overlap = -1.0
+            for doc in retrieved_docs:
+                text = (doc.page_content or "").strip()
+                if not text:
+                    continue
+                d_tokens = {w for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) >= 2}
+                overlap = (len(c_tokens & d_tokens) / len(c_tokens)) if c_tokens else 0.0
+                if overlap > best_overlap:
+                    best_overlap = overlap
+                    best_doc = doc
+            if best_doc is not None:
+                meta = dict(best_doc.metadata or {})
+                fallback_evidence.append(
+                    {
+                        "id": str(uuid.uuid4()),
+                        "chunk_id": meta.get("chunk_id"),
+                        "document_id": meta.get("document_id"),
+                        "source": str(meta.get("source") or "unknown"),
+                        "version_number": (
+                            int(meta["version_number"])
+                            if isinstance(meta.get("version_number"), int)
+                            else 1
+                        ),
+                        "page_number": (
+                            meta.get("page") if isinstance(meta.get("page"), int) else None
+                        ),
+                        "bboxes": (
+                            meta.get("bboxes")
+                            if isinstance(meta.get("bboxes"), list)
+                            else []
+                        ),
+                        "quote": (best_doc.page_content or "").strip()[:300],
+                        "score": round(max(best_overlap, 0.0), 4),
+                        "section_heading": meta.get("section_heading"),
+                    }
+                )
             verified_results.append(
                 {
                     "id": claim_id,
@@ -472,7 +516,7 @@ def verify_claims(
                     "status": "unverified",
                     "score": None,
                     "fact_checks": [f"Verification error: {type(exc).__name__}"],
-                    "evidence": [],
+                    "evidence": fallback_evidence,
                 }
             )
 
