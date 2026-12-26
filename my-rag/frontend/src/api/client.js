@@ -42,10 +42,13 @@ export async function listDocuments() {
   return data
 }
 
-export async function uploadDocuments(files, onProgress) {
+export async function uploadDocuments(files, onProgress, documentId = null) {
   const formData = new FormData()
   for (const file of files) {
     formData.append('files', file)
+  }
+  if (documentId) {
+    formData.append('document_id', documentId)
   }
 
   const { data } = await apiClient.post('/api/upload', formData, {
@@ -59,6 +62,13 @@ export async function uploadDocuments(files, onProgress) {
       }
     },
   })
+  return data
+}
+
+export async function listDocumentVersions(documentId) {
+  const { data } = await apiClient.get(
+    `/api/documents/${encodeURIComponent(documentId)}/versions`,
+  )
   return data
 }
 
@@ -76,4 +86,109 @@ export async function askQuestion({ question, conversationId = null, topK = null
 
   const { data } = await apiClient.post('/api/query', payload)
   return data
+}
+
+export async function listAnswers({ conversationId = null, userId = null } = {}) {
+  const params = {}
+  if (conversationId) params.conversation_id = conversationId
+  if (userId) params.user_id = userId
+  const { data } = await apiClient.get('/api/answers', { params })
+  return data
+}
+
+export async function regenerateAnswer(answerId) {
+  const { data } = await apiClient.post(
+    `/api/answers/${encodeURIComponent(answerId)}/regenerate`,
+  )
+  return data
+}
+
+export async function listComparisons(documentId) {
+  const { data } = await apiClient.get(
+    `/api/documents/${encodeURIComponent(documentId)}/comparisons`,
+  )
+  return data
+}
+
+export async function listConflicts() {
+  const { data } = await apiClient.get('/api/conflicts')
+  return data
+}
+
+export async function reviewConflict(conflictId, status) {
+  const { data } = await apiClient.post(
+    `/api/conflicts/${encodeURIComponent(conflictId)}/review`,
+    { status },
+  )
+  return data
+}
+
+export function getPdfPageUrl(
+  documentId,
+  pageNumber,
+  versionNumber = null,
+  source = null,
+) {
+  const params = new URLSearchParams()
+  if (versionNumber) params.set('version', String(versionNumber))
+  if (source) params.set('source', String(source))
+  const qs = params.toString()
+  return `${API_BASE_URL}/api/documents/${encodeURIComponent(documentId)}/pages/${pageNumber}${qs ? `?${qs}` : ''}`
+}
+
+export async function askQuestionStream({
+  question,
+  conversationId = null,
+  topK = null,
+  onEvent,
+}) {
+  const payload = { question }
+  if (conversationId) payload.conversation_id = conversationId
+  if (topK) payload.top_k = topK
+
+  const response = await fetch(`${API_BASE_URL}/api/query/stream`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+
+  if (!response.ok) {
+    let errMsg = `Request failed (${response.status})`
+    try {
+      const errData = await response.json()
+      errMsg = errData?.error || errData?.detail || errMsg
+    } catch {
+      // ignore non-JSON error body
+    }
+    throw new Error(errMsg)
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+
+    const blocks = buffer.split('\n\n')
+    buffer = blocks.pop() || ''
+
+    for (const block of blocks) {
+      let eventName = 'message'
+      const dataLines = []
+      for (const line of block.split('\n')) {
+        if (line.startsWith('event:')) {
+          eventName = line.slice(6).trim()
+        } else if (line.startsWith('data:')) {
+          dataLines.push(line.slice(5).trim())
+        }
+      }
+      if (dataLines.length > 0 && onEvent) {
+        const parsed = JSON.parse(dataLines.join('\n'))
+        onEvent(eventName, parsed)
+      }
+    }
+  }
 }

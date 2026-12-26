@@ -1,0 +1,65 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      RQ_ENABLED: "true"
+      DATABASE_URL: sqlite:///./data/rag_app.db
+    volumes:
+      - rag_data:/app/data
+      - faiss_index:/app/faiss_index
+      - pdf_uploads:/app/uploads
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["rq", "worker", "--url", "redis://redis:6379/0", "rag-verification"]
+    env_file:
+      - .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      RQ_ENABLED: "true"
+      DATABASE_URL: sqlite:///./data/rag_app.db
+    volumes:
+      - rag_data:/app/data
+      - faiss_index:/app/faiss_index
+      - pdf_uploads:/app/uploads
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: http://127.0.0.1:8000
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+volumes:
+  rag_data:
+  faiss_index:
+  pdf_uploads:

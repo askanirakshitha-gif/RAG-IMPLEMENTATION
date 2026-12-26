@@ -1,0 +1,62 @@
+[
+  {
+    "source": "academic_policy.pdf",
+    "pages": [
+      {
+        "page": 1,
+        "section_heading": "Attendance Policy",
+        "text": "Students must maintain at least 75% attendance in every course to appear for final exams. Medical condonation is allowed down to 65% with a valid hospital certificate. Late arrival after 15 minutes is marked absent."
+      },
+      {
+        "page": 2,
+        "section_heading": "Grading and Credits",
+        "text": "Each core subject carries 4 credits and each lab course carries 2 credits. The minimum passing grade is 40% in the final exam. Students are not permitted to rewrite a passed exam to improve their grade."
+      },
+      {
+        "page": 3,
+        "section_heading": "Fee Deadlines",
+        "text": "Tuition fees of 45000 INR must be paid before January 15, 2026. A late fee of 500 INR applies per week after the deadline. Hostel fees are refundable only within 30 days of admission."
+      }
+    ]
+  },
+  {
+    "source": "project_kaveri.pdf",
+    "pages": [
+      {
+        "page": 1,
+        "section_heading": "Mission Overview",
+        "text": "Project Kaveri is a clean-energy microgrid initiative headquartered in Mysuru, Karnataka. It serves 12000 rural households across 3 districts. The project does not use diesel generators in phase one."
+      },
+      {
+        "page": 2,
+        "section_heading": "Pilot Capacity and Budget",
+        "text": "The pilot phase started in January 2026 with a target capacity of 12 MW and a budget of 450 crore INR. Solar arrays contribute 8 MW and battery storage covers 4 MW. Maintenance audits happen every 6 months."
+      },
+      {
+        "page": 3,
+        "section_heading": "Safety Compliance",
+        "text": "All field engineers must wear insulated gloves rated for 1000 V. Unauthorized personnel may not enter the inverter room. Incident reports must be submitted within 24 hours."
+      }
+    ]
+  },
+  {
+    "source": "engineering_handbook.pdf",
+    "pages": [
+      {
+        "page": 1,
+        "section_heading": "Working Hours and Leave",
+        "text": "Core working hours are 9:30 AM to 5:30 PM Monday through Friday. Employees receive 24 days of paid annual leave per year. Unused leave cannot be carried over beyond 10 days."
+      },
+      {
+        "page": 2,
+        "section_heading": "Security Standards",
+        "text": "API keys must never be committed to version control. Multi-factor authentication is mandatory for production access. Production databases are backed up every 12 hours and retained for 30 days."
+      },
+      {
+        "page": 3,
+        "section_heading": "Release Process",
+        "text": "Every pull request requires at least 2 approving reviews before merge. Automated CI tests must pass with zero failures. Emergency hotfixes are deployed only after approval from the on-call lead."
+      }
+    ]
+  }
+]

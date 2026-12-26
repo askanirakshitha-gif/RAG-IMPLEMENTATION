@@ -746,6 +746,365 @@ body,
   background: #a3a3a3;
 }
 
+.freshness-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.freshness-valid {
+  background: #e6f4ea;
+  color: #137333;
+}
+
+.freshness-stale {
+  background: #fce8e6;
+  color: #c5221f;
+}
+
+.freshness-needs_review {
+  background: #fef7e0;
+  color: #b06000;
+}
+
+.freshness-reason {
+  color: var(--text-muted);
+  flex: 1;
+  min-width: 180px;
+}
+
+.freshness-superseded {
+  font-size: 11px;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.regenerate-btn {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.verifying-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.claims-section {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.claims-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.claim-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--text);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.claim-row:hover {
+  border-color: #0a0a0a;
+  background: var(--surface-subtle);
+}
+
+.claim-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+
+.badge-supported {
+  background: #e6f4ea;
+  color: #137333;
+}
+
+.badge-contradicted {
+  background: #fce8e6;
+  color: #c5221f;
+}
+
+.badge-not_found {
+  background: #fef7e0;
+  color: #b06000;
+}
+
+.badge-unverified {
+  background: #f1f3f4;
+  color: #5f6368;
+}
+
+.claim-text {
+  flex: 1;
+  line-height: 1.4;
+}
+
+.claim-page-ref {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.evidence-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  display: grid;
+  place-items: center;
+  z-index: 2000;
+  padding: 20px;
+}
+
+.evidence-modal {
+  background: #ffffff;
+  border-radius: 14px;
+  max-width: 900px;
+  width: 100%;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: var(--shadow-md);
+}
+
+.evidence-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.evidence-modal-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.evidence-modal-sub {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.evidence-page-frame {
+  overflow: auto;
+  padding: 16px;
+  background: #f5f5f5;
+  display: flex;
+  justify-content: center;
+}
+
+.evidence-page-inner {
+  position: relative;
+  display: inline-block;
+  box-shadow: var(--shadow-sm);
+  background: #ffffff;
+}
+
+.evidence-page-inner img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.evidence-bbox {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 2px;
+}
+
+.bbox-supported {
+  background: rgba(19, 115, 51, 0.25);
+  border: 1px solid rgba(19, 115, 51, 0.55);
+}
+
+.bbox-contradicted {
+  background: rgba(197, 34, 31, 0.25);
+  border: 1px solid rgba(197, 34, 31, 0.55);
+}
+
+.bbox-not_found,
+.bbox-unverified {
+  background: rgba(176, 96, 0, 0.22);
+  border: 1px solid rgba(176, 96, 0, 0.5);
+}
+
+.diff-container {
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.diff-section-title {
+  margin: 22px 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.diff-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.diff-reason {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.side-by-side {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.diff-pane {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--surface-subtle);
+}
+
+.diff-pane-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.diff-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.page-link-btn {
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: #0a0a0a;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.page-link-btn:hover {
+  border-color: #0a0a0a;
+}
+
+.conflict-status-pending {
+  background: #f1f3f4;
+  color: #0a0a0a;
+}
+
+.conflict-status-confirmed {
+  background: #0a0a0a;
+  color: #ffffff;
+}
+
+.conflict-status-dismissed {
+  background: #f5f5f5;
+  color: #777777;
+}
+
+@media (max-width: 820px) {
+  .side-by-side {
+    grid-template-columns: 1fr;
+  }
+}
+
+.doc-item-vertical {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.doc-item-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.doc-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.doc-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.doc-action-btn:hover:not(:disabled) {
+  border-color: #0a0a0a;
+}
+
+.doc-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.version-modal-body {
+  padding: 16px 20px;
+  overflow-y: auto;
+}
+
 .spin {
   animation: spin 1s linear infinite;
 }

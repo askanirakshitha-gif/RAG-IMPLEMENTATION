@@ -11,6 +11,7 @@ from rag_app.api.routers.health import router as health_router
 from rag_app.api.routers.ingestion import router as ingestion_router
 from rag_app.api.routers.query import router as query_router
 from rag_app.config import get_settings
+from rag_app.db.session import init_db
 from rag_app.vectorstores.registry import get_vector_store
 
 ALLOWED_ORIGINS = [
@@ -25,6 +26,7 @@ ALLOWED_ORIGINS = [
 async def lifespan(app: FastAPI):
     settings = get_settings()
     os.makedirs(settings.index_dir, exist_ok=True)
+    init_db(settings.database_url)
 
     index_file = Path(settings.index_dir) / "index.faiss"
     if index_file.exists():

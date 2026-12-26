@@ -65,7 +65,12 @@ class FAISSVectorStore(BaseVectorStore):
         self.add_documents(documents)
 
     def similarity_search(
-        self, query: str, top_k: int | None = None
+        self,
+        query: str,
+        top_k: int | None = None,
+        *,
+        latest_only: bool = True,
+        document_versions: dict[str, int] | None = None,
     ) -> list[Document]:
         with self._lock:
             if self.store is None:
@@ -77,7 +82,66 @@ class FAISSVectorStore(BaseVectorStore):
             if k <= 0:
                 raise ValueError("top_k must be greater than zero.")
 
-            return self.store.similarity_search(query, k=k)
+            if not latest_only and not document_versions:
+                return self.store.similarity_search(query, k=k)
+
+            # Over-fetch candidates so filtering out older versions still returns up to k hits.
+            docstore_size = len(getattr(self.store.docstore, "_dict", {})) or k
+            candidate_k = max(k, min(docstore_size, k * 4))
+            candidates = self.store.similarity_search(query, k=candidate_k)
+
+            filtered: list[Document] = []
+            for doc in candidates:
+                meta = dict(getattr(doc, "metadata", {}) or {})
+                doc_id = str(meta.get("document_id") or "")
+                version = int(meta.get("version_number", 1))
+                is_latest = bool(meta.get("is_latest", True))
+
+                if document_versions is not None and doc_id in document_versions:
+                    if version != document_versions[doc_id]:
+                        continue
+                elif latest_only and not is_latest:
+                    continue
+
+                filtered.append(doc)
+                if len(filtered) >= k:
+                    break
+
+            return filtered
+
+    def mark_document_not_latest(self, document_id: str) -> int:
+        """Mark all existing chunks of a document as non-latest while preserving them."""
+        with self._lock:
+            if self.store is None:
+                return 0
+
+            updated = 0
+            docstore_dict = getattr(self.store.docstore, "_dict", {})
+            for doc in docstore_dict.values():
+                meta = getattr(doc, "metadata", None)
+                if isinstance(meta, dict) and str(meta.get("document_id") or "") == document_id:
+                    if meta.get("is_latest", True):
+                        meta["is_latest"] = False
+                        updated += 1
+            return updated
+
+    def get_version_map(self) -> dict[str, int]:
+        """Return the highest indexed version number per document_id."""
+        with self._lock:
+            if self.store is None:
+                return {}
+
+            versions: dict[str, int] = {}
+            docstore_dict = getattr(self.store.docstore, "_dict", {})
+            for doc in docstore_dict.values():
+                meta = dict(getattr(doc, "metadata", {}) or {})
+                doc_id = str(meta.get("document_id") or "")
+                if not doc_id:
+                    continue
+                ver = int(meta.get("version_number", 1))
+                if doc_id not in versions or ver > versions[doc_id]:
+                    versions[doc_id] = ver
+            return versions
 
     def save(self, path: str | None = None) -> None:
         with self._lock:

@@ -9,9 +9,12 @@ venv/
 __pycache__/
 *.py[cod]
 *.egg-info/
+.pytest_cache/
 
-# Vector index data
+# Local data & uploads
 faiss_index/
+uploads/
+*.db
 
 # Node / Vite
 node_modules/

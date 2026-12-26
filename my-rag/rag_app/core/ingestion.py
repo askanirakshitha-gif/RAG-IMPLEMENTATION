@@ -2,6 +2,7 @@ import io
 import os
 import uuid
 from dataclasses import dataclass, field
+from typing import Any
 
 from langchain_core.documents import Document
 from pypdf import PdfReader
@@ -72,10 +73,100 @@ def validate_pdf_bytes(
     return safe_name
 
 
+def _detect_section_heading(words: list[dict[str, Any]]) -> str | None:
+    """Infer a likely section heading from font size/boldness or first short line."""
+    if not words:
+        return None
+
+    # Group words into approximate horizontal lines using rounded top coordinate.
+    lines: dict[float, list[dict[str, Any]]] = {}
+    for w in words:
+        top_key = round(float(w.get("top", 0.0)), 0)
+        lines.setdefault(top_key, []).append(w)
+
+    ordered_lines = [
+        sorted(line_words, key=lambda item: float(item.get("x0", 0.0)))
+        for _, line_words in sorted(lines.items(), key=lambda pair: pair[0])
+    ]
+    if not ordered_lines:
+        return None
+
+    all_sizes = [float(w.get("size", 0.0) or 0.0) for w in words if w.get("size")]
+    median_size = sorted(all_sizes)[len(all_sizes) // 2] if all_sizes else 0.0
+
+    for line_words in ordered_lines[:3]:
+        line_text = " ".join(str(w.get("text", "")).strip() for w in line_words).strip()
+        if not line_text or len(line_text) > 120:
+            continue
+        sizes = [float(w.get("size", 0.0) or 0.0) for w in line_words if w.get("size")]
+        avg_size = sum(sizes) / len(sizes) if sizes else 0.0
+        font_names = " ".join(str(w.get("fontname", "")) for w in line_words).lower()
+        is_bold = "bold" in font_names or "black" in font_names
+        if (median_size > 0 and avg_size >= median_size * 1.15) or is_bold:
+            return line_text
+
+    # Fallback: short standalone title-like first line when multiple lines exist.
+    if len(ordered_lines) >= 2:
+        first_line = " ".join(
+            str(w.get("text", "")).strip() for w in ordered_lines[0]
+        ).strip()
+        if 3 <= len(first_line) <= 80 and not first_line.endswith("."):
+            return first_line
+
+    return None
+
+
+def _extract_layout_with_pdfplumber(
+    content: bytes,
+) -> list[dict[str, Any]]:
+    """Extract per-page text, word bounding boxes, and section heading via pdfplumber."""
+    try:
+        import pdfplumber
+    except ImportError:
+        return []
+
+    pages_layout: list[dict[str, Any]] = []
+    try:
+        with pdfplumber.open(io.BytesIO(content)) as pdf:
+            for page in pdf.pages:
+                words = page.extract_words(
+                    extra_attrs=["fontname", "size"],
+                    keep_blank_chars=False,
+                ) or []
+                bboxes: list[dict[str, Any]] = [
+                    {
+                        "x0": round(float(w["x0"]), 2),
+                        "top": round(float(w["top"]), 2),
+                        "x1": round(float(w["x1"]), 2),
+                        "bottom": round(float(w["bottom"]), 2),
+                        "text": str(w.get("text", "")),
+                    }
+                    for w in words
+                    if w.get("text")
+                ]
+                heading = _detect_section_heading(words)
+                text = (page.extract_text() or "").strip()
+                pages_layout.append(
+                    {
+                        "text": text,
+                        "bboxes": bboxes,
+                        "section_heading": heading,
+                    }
+                )
+    except Exception:
+        return []
+
+    return pages_layout
+
+
 def extract_text_from_pdf(
     content: bytes,
     filename: str,
     max_file_size_mb: int = 20,
+    *,
+    document_id: str | None = None,
+    version_number: int = 1,
+    version_id: str | None = None,
 ) -> IngestionResult:
     safe_name = validate_pdf_bytes(
         content=content,
@@ -113,14 +204,21 @@ def extract_text_from_pdf(
             "PDF file contains no pages.", code="empty_pdf"
         )
 
-    document_id = str(uuid.uuid4())
+    layout_pages = _extract_layout_with_pdfplumber(content)
+
+    resolved_doc_id = document_id or str(uuid.uuid4())
     documents: list[Document] = []
     empty_pages = 0
     extracted_char_count = 0
 
     for page_number, page in enumerate(pages, start=1):
+        layout = (
+            layout_pages[page_number - 1]
+            if page_number - 1 < len(layout_pages)
+            else {}
+        )
         try:
-            raw_text = page.extract_text() or ""
+            raw_text = layout.get("text") or page.extract_text() or ""
         except Exception as exc:
             raise PDFIngestionError(
                 f"Failed to extract text from page {page_number}.",
@@ -133,21 +231,29 @@ def extract_text_from_pdf(
             continue
 
         extracted_char_count += len(cleaned_text)
+        metadata: dict[str, Any] = {
+            "source": safe_name,
+            "page": page_number,
+            "document_id": resolved_doc_id,
+            "total_pages": total_pages,
+            "version_number": version_number,
+            "is_latest": True,
+            "bboxes": layout.get("bboxes", []),
+            "section_heading": layout.get("section_heading"),
+        }
+        if version_id:
+            metadata["version_id"] = version_id
+
         documents.append(
             Document(
                 page_content=cleaned_text,
-                metadata={
-                    "source": safe_name,
-                    "page": page_number,
-                    "document_id": document_id,
-                    "total_pages": total_pages,
-                },
+                metadata=metadata,
             )
         )
 
     if extracted_char_count == 0:
         return IngestionResult(
-            document_id=document_id,
+            document_id=resolved_doc_id,
             filename=safe_name,
             total_pages=total_pages,
             extracted_char_count=0,
@@ -171,7 +277,7 @@ def extract_text_from_pdf(
         message = f"Extracted text from all {total_pages} page(s)."
 
     return IngestionResult(
-        document_id=document_id,
+        document_id=resolved_doc_id,
         filename=safe_name,
         total_pages=total_pages,
         extracted_char_count=extracted_char_count,
@@ -188,6 +294,11 @@ def ingest_and_chunk_pdf(
     max_file_size_mb: int = 20,
     chunk_size: int | None = None,
     chunk_overlap: int | None = None,
+    *,
+    document_id: str | None = None,
+    version_number: int = 1,
+    version_id: str | None = None,
+    max_tokens: int | None = None,
 ) -> tuple[IngestionResult, list[Document]]:
     """Run PDF extraction followed by text chunking with preserved metadata."""
     from rag_app.core.chunking import chunk_documents
@@ -196,12 +307,16 @@ def ingest_and_chunk_pdf(
         content=content,
         filename=filename,
         max_file_size_mb=max_file_size_mb,
+        document_id=document_id,
+        version_number=version_number,
+        version_id=version_id,
     )
     chunks = (
         chunk_documents(
             result.documents,
             chunk_size=chunk_size,
             chunk_overlap=chunk_overlap,
+            max_tokens=max_tokens,
         )
         if result.documents
         else []

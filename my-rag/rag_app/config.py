@@ -31,7 +31,29 @@ class Settings(BaseSettings):
     top_k: int = 5
     max_upload_size_mb: int = 20
 
+    database_url: str = "sqlite:///./rag_app.db"
+    embedding_max_tokens: int | None = None
+
+    nli_model: str = "cross-encoder/nli-deberta-v3-small"
+    nli_entailment_threshold: float = 0.7
+    nli_contradiction_threshold: float = 0.6
+    verification_enabled: bool = True
+    upload_dir: str = "uploads"
+
+    redis_url: str = "redis://localhost:6379/0"
+    rq_queue_name: str = "rag-verification"
+    rq_enabled: bool = True
+
     auth_enabled: bool = False
+    jwt_secret: str = ""
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = 60
+
+    retrieval_mode: str = "hybrid"
+    rrf_k: int = 60
+    reranker_enabled: bool = False
+    reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    retrieval_candidate_k: int = 20
 
     @field_validator("llm_config", mode="after")
     @classmethod
